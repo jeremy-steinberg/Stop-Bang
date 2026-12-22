@@ -201,14 +201,15 @@ function generateRecommendations() {
   // Calculate the score and BMI
   const {score, BMI} = calculateScore();
 
-  // Determine the risk level
-  let riskLevel = determineRiskLevel(score);
+  // Determine the risk level, including the extra rule for scores of 3 or 4
+  const extraReasons = highRiskReasons(score, BMI);
+  let riskLevel = determineRiskLevel(score, extraReasons);
 
   // Generate and store recommendations based on risk level
-  generateAndStoreRecommendations(score);
+  generateAndStoreRecommendations(riskLevel);
 
   // Display recommendations and other resources
-  displayRecommendations(score, BMI, riskLevel);
+  displayRecommendations(score, BMI, riskLevel, extraReasons);
   displayOtherResources();
 }
 
@@ -217,8 +218,11 @@ function calculateScore() {
   let score = 0;
   let BMI = null; // Initialize BMI variable
 
-  for (const [id, answer] of Object.entries(userAnswers)) {
-    if (answer === "Yes") {
+  // One point per STOP-Bang item. Tiredness and observed apnoea are each asked as two questions,
+  // so a yes to either or both scores one point.
+  const items = [['S1'], ['T1', 'T2'], ['O1', 'O2'], ['P1'], ['A1'], ['N1'], ['G1']];
+  for (const ids of items) {
+    if (ids.some(id => userAnswers[id] === "Yes")) {
       score++;
     }
   }
@@ -229,8 +233,8 @@ function calculateScore() {
     let height = parseFloat(userAnswers["B2"]) / 100;  // Convert height to meters
     BMI = weight / (height * height);
 
-    // Add one point to the score if BMI > 28
-    if (BMI > 28) {
+    // Add one point to the score if BMI > 35
+    if (BMI > 35) {
       score++;
     }
   }
@@ -238,8 +242,28 @@ function calculateScore() {
   return {score, BMI};  // Return both score and BMI
 }
 
-function determineRiskLevel(score) {
-  if (score >= 5) {
+// Scores of 3 or 4 count as high risk with a yes to 2 or more of the 4 STOP items (snoring,
+// tiredness, observed apnoea, blood pressure) plus male sex, BMI > 35 or a large neck.
+// Chung 2016, doi 10.1378/chest.15-0903; rule set out in doi 10.1038/s41598-020-71314-1.
+// Returns the reasons that apply, or an empty list.
+function highRiskReasons(score, BMI) {
+  if (score < 3 || score > 4) {
+    return [];
+  }
+  const yes = id => userAnswers[id] === "Yes";
+  const stop = [yes('S1'), yes('T1') || yes('T2'), yes('O1') || yes('O2'), yes('P1')].filter(Boolean).length;
+  if (stop < 2) {
+    return [];
+  }
+  const reasons = [];
+  if (yes('G1')) reasons.push("being male");
+  if (BMI !== null && BMI > 35) reasons.push("a BMI over 35");
+  if (yes('N1')) reasons.push("a large neck circumference");
+  return reasons;
+}
+
+function determineRiskLevel(score, extraReasons) {
+  if (score >= 5 || extraReasons.length > 0) {
     return 'High risk of OSA';
   } else if (score >= 3) {
     return 'Intermediate risk of OSA';
@@ -248,19 +272,14 @@ function determineRiskLevel(score) {
   }
 }
 
-function generateAndStoreRecommendations(score) {
+function generateAndStoreRecommendations(riskLevel) {
   recommendations.clear();
-  
-  let riskLevel;
-  
-  if (score >= 5) {
-    riskLevel = 'High risk of OSA';
+
+  if (riskLevel === 'High risk of OSA') {
     recommendations.add("See your GP to discuss this.");
-  } else if (score >= 3) {
-    riskLevel = 'Intermediate risk of OSA';
+  } else if (riskLevel === 'Intermediate risk of OSA') {
     recommendations.add("Consider seeing your GP to talk about your sleep.");
   } else {
-    riskLevel = 'Low risk of OSA';
     recommendations.add("Maintain a healthy lifestyle and sleep habits.");
   }
   
@@ -270,11 +289,14 @@ function generateAndStoreRecommendations(score) {
 
 
 
-function displayScoreAndRisk(score, BMI, riskLevel) {
+function displayScoreAndRisk(score, BMI, riskLevel, extraReasons) {
   const recommendationsDiv = document.getElementById('recommendationsDiv');
   recommendationsDiv.innerHTML += `<h2>Recommendations</h2>`;
   recommendationsDiv.innerHTML += `<p>Score: ${score}</p>`;
   recommendationsDiv.innerHTML += `<p>Risk Level: ${riskLevel}</p>`;
+  if (extraReasons.length > 0) {
+    recommendationsDiv.innerHTML += `<p>A score of ${score} is usually intermediate risk. Yours counts as high risk because you answered yes to at least two of snoring, tiredness, breathing pauses and high blood pressure, together with ${extraReasons.join(' and ')}.</p>`;
+  }
 }
 
 
@@ -326,13 +348,13 @@ function addAccordionForAnswers() {
   });
 }
 
-function displayRecommendations(score, BMI, riskLevel) {
+function displayRecommendations(score, BMI, riskLevel, extraReasons) {
 
   // Clear the question display area
   document.getElementById('questionDiv').innerHTML = '';
   
   // Display score and risk level
-  displayScoreAndRisk(score, BMI, riskLevel);
+  displayScoreAndRisk(score, BMI, riskLevel, extraReasons);
 
   // Check if there is more than one recommendation
   if (recommendations.size > 1) {
@@ -346,6 +368,9 @@ function displayRecommendations(score, BMI, riskLevel) {
     const recommendationsDiv = document.getElementById("recommendationsDiv");
     recommendationsDiv.innerHTML += "<p>Calculated BMI: " + BMI.toFixed(2) + "</p>";
   }
+
+  // The neck cut-offs in question N1 can miss women and Asian patients with smaller necks.
+  document.getElementById("recommendationsDiv").innerHTML += "<p><small><strong>Note:</strong> The neck size cut-offs used here (43 cm for men and 41 cm for women) may miss sleep apnoea in some women and some Asian people, who can have it with a smaller neck. If you have symptoms, talk to your GP even if your score is low.</small></p>";
 
   // Add accordion for questionnaire answers
   addAccordionForAnswers();

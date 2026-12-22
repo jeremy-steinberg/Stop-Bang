@@ -9,11 +9,11 @@
 /* Main content divs */
 #questionDiv, #recommendationsDiv, #otherResourcesDiv, #instructionsDiv {
   background-color: white;
-  padding: 1em;
-  margin: 1em;
+  padding: 1em!important;
+  margin: 1em!important;
   border-radius: 8px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-  line-height: 1.5em;
+  line-height: 1.5em!important;
 }
   
   #recommendationsDiv, #otherResourcesDiv {
@@ -128,8 +128,8 @@ input[type="radio"] {
 /* Style the label to look like a box */
 .boxed-radio, .boxed-input {
   display: inline-block;
-  padding: 10px 20px;
-  margin: 5px;
+  padding: 10px 20px!important;
+  margin: 5px!important;
   border: 2px solid #dee2e6;
   border-radius: 10px;
   flex: 1; /* Take up available space */
